@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/page/settings_page.dart';
+import 'package:flutter_application_1/song_text.dart';
+import 'package:flutter_application_1/widgets/song_text_display.dart';
 import 'package:flutter_application_1/widgets/chord.dart';
 import 'package:flutter_application_1/widgets/guitar_strings.dart';
 import 'package:flutter_application_1/widgets/styled_text.dart';
@@ -25,6 +27,7 @@ class ChordState {
   final String songName;
   final String progressionName;
   final List<String> progressionNames;
+  final SongText? songText;
 
   const ChordState({
     required this.currentChord,
@@ -33,6 +36,7 @@ class ChordState {
     required this.songName,
     required this.progressionName,
     required this.progressionNames,
+    this.songText,
   });
 }
 
@@ -155,6 +159,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   String currentProgressionName = '';
   String currentSongName = '';
   List<String> progressionNames = [];
+  SongText? songText;
   int velocityBoost = 0;
   int transposition = 0;
   List<String> selectedMidiDeviceNames = [];
@@ -464,6 +469,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     currentProgressionName =
         _prefs?.getString('currentProgressionName') ?? 'Default';
     transposition = 0;
+    songText = null;
 
     final songsJson = _prefs?.getString('savedSongs');
 
@@ -474,6 +480,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       final decoded = json.decode(songsJson) as Map<String, dynamic>;
       if (decoded.containsKey(currentSongName)) {
         final song = decoded[currentSongName] as Map<String, dynamic>;
+        final text = song['songText'] as String?;
+        if (text != null) songText = SongText.parse(text);
         transposition = (song['transposition'] as int?) ?? 0;
         final progressions = song['progressions'] as Map<String, dynamic>;
         progressionNames = List<String>.from(song['order'] as List);
@@ -706,6 +714,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               songName: currentSongName,
               progressionName: currentProgressionName,
               progressionNames: progressionNames,
+              songText: songText,
             ),
             callbacks: ChordCallbacks(
               onNext: () {
@@ -1041,50 +1050,54 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             child: Material(
                               color: Colors.transparent,
-                              child: Center(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 300),
-                                  switchInCurve: Curves.easeInOut,
-                                  switchOutCurve: Curves.easeInOut,
-                                  transitionBuilder: (Widget child,
-                                      Animation<double> animation) {
-                                    return FadeTransition(
-                                      opacity: animation,
-                                      child: child,
-                                    );
-                                  },
-                                  child: FittedBox(
-                                    key: ValueKey<String>(
-                                        '${widget.chordState.currentChord.rootKey.name}-${widget.chordState.currentChord.type.displayName}'),
-                                    fit: BoxFit.scaleDown,
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        // Big key label (sharp name only)
-                                        OutlinedText(
-                                          widget.chordState.currentChord.rootKey
-                                                  .name
-                                                  .contains('/')
-                                              ? widget.chordState.currentChord
-                                                  .rootKey.name
-                                                  .split('/')[0]
-                                              : widget.chordState.currentChord
-                                                  .rootKey.name,
-                                          fontSize: 500,
-                                          fontWeight: FontWeight.w600,
+                              child: Column(
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Center(
+                                      child: AnimatedSwitcher(
+                                        duration: const Duration(milliseconds: 300),
+                                        switchInCurve: Curves.easeInOut,
+                                        switchOutCurve: Curves.easeInOut,
+                                        transitionBuilder: (Widget child,
+                                            Animation<double> animation) {
+                                          return FadeTransition(
+                                            opacity: animation,
+                                            child: child,
+                                          );
+                                        },
+                                        child: FittedBox(
+                                          key: ValueKey<String>(
+                                              '${widget.chordState.currentChord.rootKey.name}-${widget.chordState.currentChord.type.displayName}'),
+                                          fit: BoxFit.scaleDown,
+                                          child: Column(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              OutlinedText(
+                                                widget.chordState.currentChord.rootKey.name.split('/')[0],
+                                                fontSize: 500,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                              OutlinedText(
+                                                widget.chordState.currentChord.type.displayName,
+                                                fontSize: 90,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                        // Smaller chord type display name
-                                        OutlinedText(
-                                          widget.chordState.currentChord.type
-                                              .displayName,
-                                          fontSize: 90,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ],
+                                      ),
                                     ),
                                   ),
-                                ),
+                                  if (widget.chordState.songText != null)
+                                    Expanded(
+                                      flex: 2,
+                                      child: SongTextDisplay(
+                                        song: widget.chordState.songText!,
+                                        chordIndex: widget.chordState.currentChordIndex,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),

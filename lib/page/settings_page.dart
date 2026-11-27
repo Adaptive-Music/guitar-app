@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_application_1/main.dart';
+import 'package:flutter_application_1/song_text.dart';
 import 'package:flutter_application_1/special/enums.dart';
 import 'package:flutter_application_1/widgets/styled_text.dart';
 import 'package:flutter_midi_pro/flutter_midi_pro.dart';
@@ -33,6 +34,8 @@ class _SettingsPageState extends State<SettingsPage> {
   int? selectedProgressionIndex;
   int velocityBoost = 0;
   int transposition = 0;
+  bool get isTextSong =>
+      (savedSongs[currentSongName] as Map<String, dynamic>)['songText'] != null;
   final ScrollController _leftSideScrollController = ScrollController();
 
   // Keyboard control settings
@@ -784,6 +787,85 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> importSongText() async {
+    var nameText = '';
+    var songText = '';
+    String? error;
+    final result = await showDialog<(String, SongText)>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Import song text'),
+          content: SizedBox(
+            width: 650,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  onChanged: (value) => nameText = value,
+                  decoration: const InputDecoration(labelText: 'Song name'),
+                ),
+                Flexible(
+                  child: TextField(
+                    onChanged: (value) => songText = value,
+                    minLines: 5,
+                    maxLines: 10,
+                    style: const TextStyle(fontFamily: 'monospace'),
+                    decoration: const InputDecoration(
+                      labelText: 'Paste chords and lyrics',
+                      hintText: '[Verse]\nC       G\nLyrics here',
+                    ),
+                  ),
+                ),
+                if (error != null)
+                  Text(error!, style: const TextStyle(color: Colors.red)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                final name = nameText.trim();
+                if (name.isEmpty || savedSongs.containsKey(name)) {
+                  setDialogState(() => error = name.isEmpty
+                      ? 'Enter a song name.'
+                      : 'A song with that name already exists.');
+                  return;
+                }
+                try {
+                  final song = SongText.parse(songText);
+                  Navigator.pop(context, (name, song));
+                } on FormatException catch (exception) {
+                  setDialogState(() => error = exception.message);
+                }
+              },
+              child: const Text('Import'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    final (name, song) = result;
+    setState(() {
+      savedSongs[name] = {
+        'progressions': {
+          'Default': song.chords
+              .map((chord) => {'key': chord.key.name, 'type': chord.type.name})
+              .toList(),
+        },
+        'order': ['Default'],
+        'transposition': 0,
+        'songText': song.text,
+      };
+    });
+    loadSong(name);
+  }
+
   void renameSong() async {
     final nameController = TextEditingController(text: currentSongName);
     final result = await showDialog<String>(
@@ -852,8 +934,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (confirmed == true) {
       setState(() {
         savedSongs.remove(currentSongName);
-        currentSongName = savedSongs.keys.first;
-        loadSong(currentSongName);
+        loadSong(savedSongs.keys.first);
       });
     }
   }
@@ -901,6 +982,8 @@ class _SettingsPageState extends State<SettingsPage> {
           'progressions': newProgressions,
           'order': List<String>.from(originalSong['order']),
           'transposition': (originalSong['transposition'] as int?) ?? 0,
+          if (originalSong['songText'] != null)
+            'songText': originalSong['songText'],
         };
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1003,7 +1086,7 @@ class _SettingsPageState extends State<SettingsPage> {
           isSelected: isSelected,
           fontSize: 18,
         ),
-        trailing: ReorderableDragStartListener(
+        trailing: isTextSong ? null : ReorderableDragStartListener(
           index: index,
           child: Icon(Icons.drag_handle),
         ),
@@ -1048,7 +1131,7 @@ class _SettingsPageState extends State<SettingsPage> {
           label: progressionName,
           isSelected: isSelected,
         ),
-        trailing: ReorderableDragStartListener(
+        trailing: isTextSong ? null : ReorderableDragStartListener(
           index: index,
           child: Icon(Icons.drag_handle, size: 20),
         ),
@@ -1811,7 +1894,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           children: [
                             IconButton(
                               icon: Icon(Icons.add),
-                              onPressed: createNewProgression,
+                              onPressed: isTextSong ? null : createNewProgression,
                               tooltip: 'Add Progression',
                               padding: EdgeInsets.zero,
                               constraints: BoxConstraints(),
@@ -1819,7 +1902,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             SizedBox(width: 4),
                             IconButton(
                               icon: Icon(Icons.copy),
-                              onPressed: duplicateProgression,
+                              onPressed: isTextSong ? null : duplicateProgression,
                               tooltip: 'Duplicate Progression',
                               padding: EdgeInsets.zero,
                               constraints: BoxConstraints(),
@@ -1827,7 +1910,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             SizedBox(width: 4),
                             IconButton(
                               icon: Icon(Icons.edit),
-                              onPressed: renameProgression,
+                              onPressed: isTextSong ? null : renameProgression,
                               tooltip: 'Rename Progression',
                               padding: EdgeInsets.zero,
                               constraints: BoxConstraints(),
@@ -1835,7 +1918,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             SizedBox(width: 4),
                             IconButton(
                               icon: Icon(Icons.delete),
-                              onPressed: deleteProgression,
+                              onPressed: isTextSong ? null : deleteProgression,
                               tooltip: 'Delete Progression',
                               padding: EdgeInsets.zero,
                               constraints: BoxConstraints(),
@@ -1881,7 +1964,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 fontSize: 16, fontWeight: FontWeight.bold)),
                         IconButton(
                           icon: Icon(Icons.add),
-                          onPressed: addChord,
+                          onPressed: isTextSong ? null : addChord,
                           tooltip: 'Add Chord',
                           padding: EdgeInsets.zero,
                           constraints: BoxConstraints(),
@@ -1943,6 +2026,14 @@ class _SettingsPageState extends State<SettingsPage> {
                               icon: Icon(Icons.add),
                               onPressed: createNewSong,
                               tooltip: 'New Song',
+                              padding: EdgeInsets.zero,
+                              constraints: BoxConstraints(),
+                            ),
+                            SizedBox(width: 8),
+                            IconButton(
+                              icon: Icon(Icons.paste),
+                              onPressed: importSongText,
+                              tooltip: 'Import song text',
                               padding: EdgeInsets.zero,
                               constraints: BoxConstraints(),
                             ),
@@ -2073,7 +2164,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     SizedBox(height: 16),
 
                     // 2. Chord Editor Section
-                    selectedChordIndex == null
+                    isTextSong
+                        ? const Text('Imported song chords cannot be edited.')
+                        : selectedChordIndex == null
                         ? Center(
                             child: Padding(
                               padding: const EdgeInsets.all(32.0),

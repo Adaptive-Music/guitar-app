@@ -28,6 +28,8 @@ If there is only one progression, the user can use Blue2's switch 2 to return to
 
 A chord in the chord list may also be tapped directly to select it.
 
+For songs imported from text, the large button also shows the current section,
+chord line and lyrics, with the selected chord highlighted.
 
 ### Settings page
 
@@ -38,6 +40,15 @@ On the left side, the chord progressions in the current song are displayed, with
 The currently selected chord progression is displayed underneath, with a button for adding a new chord to the end of the list. 
 
 Songs can be created, duplicated, renamed and deleted with the buttons in the top right.
+
+Use the paste button beside New Song to import text with section headings such as
+`[Verse]`, followed by chord lines above lyrics. Text before the first section is
+ignored. All chord occurrences are stored in one progression; slash-chord bass
+notes are ignored for playback. The app accepts its supported chord types
+(including `m`, `7`, `maj7`, `m7`, `sus2`, `sus4`, `6`, `add9`, and `dim`).
+Unsupported chord symbols must be changed before importing. Imported chords and
+progressions cannot be edited, but the song can still be transposed. As with
+other songs, transposition affects the sound, not the displayed chord names.
 
 Below this is a dropdown menu for selecting a song.
 
