@@ -54,20 +54,22 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: SongTextDisplay(song: song, chordIndex: 1)),
     ));
-    expect(find.text('Verse 1'), findsOneWidget);
-    expect(find.text('First lyric line\nSecond lyric line\n'), findsOneWidget);
-    final text = tester.widget<Text>(find.byWidgetPredicate(
-      (widget) => widget is Text && widget.textSpan != null,
-    ));
+    expect(find.text('Verse 1'), findsWidgets);
+    expect(find.text('First lyric line\nSecond lyric line\n'), findsWidgets);
+    final text = tester.widget<Text>(find
+        .byWidgetPredicate(
+          (widget) => widget is Text && widget.textSpan != null,
+        )
+        .last);
     final spans = (text.textSpan! as TextSpan).children!.cast<TextSpan>();
     expect(spans[1].text, 'G/B');
-    expect(spans[1].style!.backgroundColor, Colors.black);
+    expect(spans[1].style!.color, Colors.yellow);
 
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: SongTextDisplay(song: song, chordIndex: 3)),
     ));
-    expect(find.text('Chorus'), findsOneWidget);
-    expect(find.text('Another line'), findsOneWidget);
+    expect(find.text('Chorus'), findsWidgets);
+    expect(find.text('Another line'), findsWidgets);
   });
 
   testWidgets('keeps the selected chord visible on long lines', (tester) async {

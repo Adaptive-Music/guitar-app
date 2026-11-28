@@ -18,8 +18,8 @@ class SongTextDisplay extends StatefulWidget {
 class _SongTextDisplayState extends State<SongTextDisplay> {
   final ScrollController _horizontalController = ScrollController();
   static const textStyle = TextStyle(
-    color: Colors.black,
-    fontFamily: 'monospace',
+    fontFamily: 'Courier New',
+    fontFamilyFallback: ['Courier', 'monospace'],
     fontSize: 18,
   );
 
@@ -78,50 +78,64 @@ class _SongTextDisplayState extends State<SongTextDisplay> {
   Widget build(BuildContext context) {
     final line = widget.song.lineForChord(widget.chordIndex);
     final selected = line.chords[widget.song.indexInLine(widget.chordIndex)];
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(line.section,
-                style: const TextStyle(
-                    color: Colors.black,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold)),
-            SingleChildScrollView(
-              controller: _horizontalController,
-              scrollDirection: Axis.horizontal,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text.rich(
-                    TextSpan(style: textStyle, children: [
-                      TextSpan(
-                          text: line.chordText.substring(0, selected.start)),
-                      TextSpan(
-                        text: line.chordText
-                            .substring(selected.start, selected.end),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          backgroundColor: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      TextSpan(text: line.chordText.substring(selected.end)),
-                    ]),
-                    softWrap: false,
-                  ),
-                  Text(line.lyrics, style: textStyle, softWrap: false),
-                ],
-              ),
+    Widget outlined(
+        {required String text, required bool chords, bool section = false}) {
+      Widget layer(bool stroke) {
+        final base = textStyle.copyWith(
+          fontWeight: section ? FontWeight.bold : null,
+          color: stroke ? null : Colors.white,
+          foreground: stroke
+              ? (Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 5
+                ..strokeJoin = StrokeJoin.round
+                ..color = Colors.black)
+              : null,
+        );
+        if (!chords) return Text(text, style: base, softWrap: false);
+        return Text.rich(
+          TextSpan(style: base, children: [
+            TextSpan(text: text.substring(0, selected.start)),
+            TextSpan(
+              text: text.substring(selected.start, selected.end),
+              style: stroke
+                  ? const TextStyle(fontWeight: FontWeight.bold)
+                  : const TextStyle(
+                      color: Colors.yellow, fontWeight: FontWeight.bold),
             ),
-          ],
+            TextSpan(text: text.substring(selected.end)),
+          ]),
+          softWrap: false,
+        );
+      }
+
+      return Stack(children: [layer(true), layer(false)]);
+    }
+
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(40, 0, 40, 28),
+        child: SingleChildScrollView(
+          reverse: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              outlined(text: line.section, chords: false, section: true),
+              SingleChildScrollView(
+                controller: _horizontalController,
+                scrollDirection: Axis.horizontal,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    outlined(text: line.chordText, chords: true),
+                    outlined(text: line.lyrics, chords: false),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
