@@ -58,13 +58,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Song name'), 'Song');
     await tester.enterText(
         find.widgetWithText(TextField, 'Paste chords and lyrics'),
-        '[Verse]\nC F#m7b5\nLyrics');
-    await tester.tap(find.text('Import'));
-    await tester.pumpAndSettle();
-    expect(find.text('Unsupported chord "F#m7b5".'), findsOneWidget);
-    await tester.enterText(
-        find.widgetWithText(TextField, 'Paste chords and lyrics'),
-        'Ignored\n[Verse]\nC   G/B\nSome lyrics\n[Chorus]\nAm\nMore lyrics');
+        'Ignored\n[Verse]\nC   G/B F#m7b5\nSome lyrics\n[Chorus]\nAm\nMore lyrics');
     await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
 
@@ -83,12 +77,13 @@ void main() {
     final songs = jsonDecode(prefs.getString('savedSongs')!) as Map;
     final song = songs['Song'] as Map;
     expect(song['songText'],
-        '[Verse]\nC   G/B\nSome lyrics\n[Chorus]\nAm\nMore lyrics');
+        '[Verse]\nC   G/B F#m7b5\nSome lyrics\n[Chorus]\nAm\nMore lyrics');
     expect(song['order'], ['Default']);
     expect(song['transposition'], 1);
     expect(song['progressions']['Default'], [
       {'key': 'C', 'type': 'major'},
       {'key': 'G', 'type': 'major'},
+      {'key': 'F♯/G♭', 'type': 'minor'},
       {'key': 'A', 'type': 'minor'},
     ]);
 

@@ -32,11 +32,74 @@ void main() {
     expect(song.indexInLine(3), 0);
   });
 
-  test('rejects missing sections, missing chords and unsupported chords', () {
+  test('rejects missing sections and missing chords', () {
     expect(() => SongText.parse('C\nWords'), throwsFormatException);
     expect(() => SongText.parse('[Verse]\nWords'), throwsFormatException);
-    expect(() => SongText.parse('[Verse]\nC   F#m7b5\nWords'),
-        throwsFormatException);
+  });
+
+  test('simplifies unsupported chord types to a supported chord quality', () {
+    final song = SongText.parse('[Verse]\nF#m7b5 Cmaj9 G9\nWords');
+    expect(song.chords.map((chord) => chord.key), [
+      KeyCenter.fSh,
+      KeyCenter.cNat,
+      KeyCenter.gNat,
+    ]);
+    expect(song.chords.map((chord) => chord.type), [
+      ChordType.minor,
+      ChordType.major,
+      ChordType.dominantSeventh,
+    ]);
+  });
+
+  test('imports chords surrounded by bar lines and with hyphenated suffixes',
+      () {
+    final song = SongText.parse('''[Verse]
+|F     Gm7/F     |F     Gm7/F     |
+
+      F        Am      Bb            Am
+I see trees of green,      red roses too
+      Db              Gm7/D      C7        F     B9-5 Bb6 C7
+And I think to myself     what a wonderful world''');
+
+    expect(song.chords.map((chord) => chord.key), [
+      KeyCenter.fNat,
+      KeyCenter.gNat,
+      KeyCenter.fNat,
+      KeyCenter.gNat,
+      KeyCenter.fNat,
+      KeyCenter.aNat,
+      KeyCenter.aSh,
+      KeyCenter.aNat,
+      KeyCenter.cSh,
+      KeyCenter.gNat,
+      KeyCenter.cNat,
+      KeyCenter.fNat,
+      KeyCenter.bNat,
+      KeyCenter.aSh,
+      KeyCenter.cNat,
+    ]);
+    expect(song.chords.map((chord) => chord.type), [
+      ChordType.major,
+      ChordType.minorSeventh,
+      ChordType.major,
+      ChordType.minorSeventh,
+      ChordType.major,
+      ChordType.minor,
+      ChordType.major,
+      ChordType.minor,
+      ChordType.major,
+      ChordType.minorSeventh,
+      ChordType.dominantSeventh,
+      ChordType.major,
+      ChordType.dominantSeventh,
+      ChordType.addedSixth,
+      ChordType.dominantSeventh,
+    ]);
+    final firstLine = song.lineForChord(0);
+    expect(
+        firstLine.chordText.substring(
+            firstLine.chords.first.start, firstLine.chords.first.end),
+        'F');
   });
 
   test('handles instrumental lines and repeated chords', () {

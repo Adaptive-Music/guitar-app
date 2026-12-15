@@ -76,7 +76,10 @@ class SongText {
         section = heading[1]!.trim();
         continue;
       }
-      final matches = RegExp(r'\S+').allMatches(line).toList();
+      final matches = RegExp(r'\S+')
+          .allMatches(line)
+          .where((match) => !RegExp(r'^\|+$').hasMatch(match.group(0)!))
+          .toList();
       final parsed = matches
           .map((match) => _parseChord(match.group(0)!, match.start, match.end))
           .toList();
@@ -90,7 +93,7 @@ class SongText {
         // Report unsupported chord symbols instead of silently dropping them.
         final looksLikeChordLine = matches.isNotEmpty &&
             matches.every((match) =>
-                RegExp(r'^[A-G][#b♯♭]?(?:m|min|maj|dim|sus|add|[0-9+°])[\w+#♯♭°/]*$')
+                RegExp(r'^[A-G][#b♯♭]?(?:m|min|maj|dim|sus|add|[0-9+°])[\w+#♯♭°/-]*$')
                     .hasMatch(match.group(0)!) ||
                 _parseChord(match.group(0)!, match.start, match.end) != null);
         if (looksLikeChordLine) {
@@ -110,9 +113,20 @@ class SongText {
 }
 
 SongTextChord? _parseChord(String token, int start, int end) {
+  var chordToken = token;
+  var chordStart = start;
+  var chordEnd = end;
+  while (chordToken.startsWith('|')) {
+    chordToken = chordToken.substring(1);
+    chordStart++;
+  }
+  while (chordToken.endsWith('|')) {
+    chordToken = chordToken.substring(0, chordToken.length - 1);
+    chordEnd--;
+  }
   final match = RegExp(
-          r'^([A-G])([#b♯♭]?)(maj7|min7|m7|sus2|sus4|add6|add9|dim|maj|min|m|7|6)?(?:/[A-G][#b♯♭]?)?$')
-      .firstMatch(token);
+          r'^([A-G])([#b♯♭]?)(?:(min|maj|dim|aug|sus|add|m|[0-9+°])([\w+#♯♭°-]*))?(?:/[A-G][#b♯♭]?)?$')
+      .firstMatch(chordToken);
   if (match == null) return null;
   const roots = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11};
   final accidental = match[2]!;
@@ -122,7 +136,8 @@ SongTextChord? _parseChord(String token, int start, int end) {
           ? -1
           : 0;
   final key = KeyCenter.values[(roots[match[1]]! + offset + 12) % 12];
-  final type = switch (match[3] ?? '') {
+  final suffix = '${match[3] ?? ''}${match[4] ?? ''}';
+  final type = switch (suffix) {
     '' || 'maj' => ChordType.major,
     'm' || 'min' => ChordType.minor,
     '7' => ChordType.dominantSeventh,
@@ -133,7 +148,11 @@ SongTextChord? _parseChord(String token, int start, int end) {
     '6' || 'add6' => ChordType.addedSixth,
     'add9' => ChordType.addedNinth,
     'dim' => ChordType.diminished,
-    _ => throw StateError('Unexpected chord type'),
+    _ when suffix.startsWith('m') && !suffix.startsWith('maj') =>
+      ChordType.minor,
+    _ when RegExp(r'^(?:7|9|11|13)').hasMatch(suffix) =>
+      ChordType.dominantSeventh,
+    _ => ChordType.major,
   };
-  return SongTextChord(key, type, start, end);
+  return SongTextChord(key, type, chordStart, chordEnd);
 }

@@ -20,7 +20,7 @@ class _SongTextDisplayState extends State<SongTextDisplay> {
   static const textStyle = TextStyle(
     fontFamily: 'Courier New',
     fontFamilyFallback: ['Courier', 'monospace'],
-    fontSize: 18,
+    fontSize: 24,
   );
 
   @override
