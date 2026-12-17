@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_application_1/main.dart';
 import 'package:flutter_application_1/song_text.dart';
@@ -10,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
 class SettingsPage extends StatefulWidget {
-  final int sfID;
+  final int? sfID;
   final SharedPreferences? prefs;
 
   const SettingsPage({super.key, required this.prefs, required this.sfID});
@@ -259,10 +260,13 @@ class _SettingsPageState extends State<SettingsPage> {
           ?.setBool('prevProgressionLongPress', prevProgressionLongPress);
       await widget.prefs?.setInt('longPressDuration', longPressDuration);
 
-      MidiPro().selectInstrument(
-          sfId: widget.sfID,
-          bank: selectedInstrument.bank,
-          program: selectedInstrument.program);
+      final sfID = widget.sfID;
+      if (sfID != null) {
+        await MidiPro().selectInstrument(
+            sfId: sfID,
+            bank: selectedInstrument.bank,
+            program: selectedInstrument.program);
+      }
 
       print('settings saved successfully');
       print('Saved song: $currentSongName');
@@ -1835,8 +1839,8 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.only(right: 4.0),
             child: IconButton(
               icon: Icon(Icons.cable),
-              onPressed: _showConnectionPopup,
-              tooltip: 'Connection',
+              onPressed: kIsWeb ? null : _showConnectionPopup,
+              tooltip: kIsWeb ? 'MIDI unavailable on web' : 'Connection',
             ),
           ),
           Padding(
@@ -2299,7 +2303,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             SizedBox(width: 8),
                             Switch(
                               value: instrumentEnabled,
-                              onChanged: (value) {
+                              onChanged: kIsWeb ? null : (value) {
                                 setState(() {
                                   instrumentEnabled = value;
                                 });
@@ -2326,7 +2330,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     style: TextStyle(fontSize: 14)),
                               ))
                           .toList(),
-                      onChanged: (newValue) {
+                      onChanged: kIsWeb ? null : (newValue) {
                         setState(() {
                           selectedInstrument = newValue!;
                         });

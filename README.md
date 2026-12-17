@@ -6,6 +6,9 @@ It allows the user to choose the chord they want to play using the app, rather t
 
 The user can then pluck or strum the open strings to play the notes of the selected chord.
 
+The web version is an interface preview: songs, chords, and settings can be
+used, but audio playback and MIDI input/output are not currently supported.
+
 The device's touchscreen, or an accessibility switch such as AbleNet Blue2, can be used to control chord selection.
 
 ## How to use

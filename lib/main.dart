@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/page/settings_page.dart';
@@ -58,7 +59,7 @@ class ChordCallbacks {
 
 class MidiConfig {
   final SharedPreferences? prefs;
-  final int sfID;
+  final int? sfID;
   final List<MidiDevice> selectedDevices;
   final GlobalKey<GuitarStringsState> guitarStringsKey;
   final MidiPro midiPlayer;
@@ -116,7 +117,7 @@ void main() async {
   ]);
 
   // Configure audio session for background playback on iOS
-  if (Platform.isIOS) {
+  if (!kIsWeb && Platform.isIOS) {
     final session = await AudioSession.instance;
     await session.configure(AudioSessionConfiguration(
       avAudioSessionCategory: AVAudioSessionCategory.playback,
@@ -147,7 +148,7 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final MidiPro _midi = MidiPro();
   final MidiCommand _midi_cmd = MidiCommand();
-  late int sfID;
+  int? sfID;
   final GlobalKey<GuitarStringsState> _guitarStringsKey =
       GlobalKey<GuitarStringsState>();
 
@@ -205,6 +206,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   Future<void> connectMidiDevice() async {
+    if (kIsWeb) return;
     if (_midiConnecting) return;
     setState(() {
       _midiConnecting = true;
@@ -332,6 +334,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Future<void> _initPrefs() async {
     _prefs = await SharedPreferences.getInstance();
     await _checkPrefs();
+    if (kIsWeb) {
+      if (!mounted) return;
+      setState(() {
+        _sfLoading = false;
+        _prefLoading = false;
+      });
+      return;
+    }
     await loadSoundFont(); // Move soundfont loading here
     initMidiListening(); // Set up MIDI listener once
 
@@ -639,7 +649,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _initPrefs(); // Only call _initPrefs, which will handle loadSoundFont
 
     // Enable wakelock to prevent screen timeout
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       WakelockPlus.enable();
     }
   }
@@ -648,7 +658,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     
-    if (Platform.isIOS) {
+    if (!kIsWeb && Platform.isIOS) {
       switch (state) {
         case AppLifecycleState.paused:
           // App is in background - maintain audio session
@@ -677,7 +687,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     // Disable wakelock when the app is closed
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       WakelockPlus.disable();
     }
     super.dispose();
@@ -836,7 +846,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
 
     // Make sure wakelock is still enabled when this screen is shown
-    WakelockPlus.enable();
+    if (!kIsWeb) WakelockPlus.enable();
   }
 
   @override
@@ -899,11 +909,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final titleText = widget.midiConfig.selectedDevices.isEmpty
-        ? 'Not connected - ${widget.chordState.songName}'
-        : widget.midiConfig.selectedDevices.length == 1
-            ? widget.chordState.songName
-            : '${widget.midiConfig.selectedDevices.length} devices - ${widget.chordState.songName}';
+    final titleText = kIsWeb
+        ? 'Web preview (no audio or MIDI) - ${widget.chordState.songName}'
+        : widget.midiConfig.selectedDevices.isEmpty
+            ? 'Not connected - ${widget.chordState.songName}'
+            : widget.midiConfig.selectedDevices.length == 1
+                ? widget.chordState.songName
+                : '${widget.midiConfig.selectedDevices.length} devices - ${widget.chordState.songName}';
 
     return Scaffold(
       appBar: AppBar(

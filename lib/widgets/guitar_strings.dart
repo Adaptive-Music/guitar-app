@@ -73,14 +73,14 @@ class GuitarStringsState extends State<GuitarStrings> {
 
   // Play note for a string
   void playStringNote(int stringNumber, int velocity) {
-    if (widget.currentChord != null &&
-        widget.midiPlayer != null &&
-        widget.sfId != null) {
+    if (widget.currentChord != null) {
       final note = _transposedNote(widget.currentChord!.notes[stringNumber]);
       _playingNotes[stringNumber] = note;
 
       // Only play sound if instrument is enabled
-      if (widget.instrumentEnabled) {
+      if (widget.instrumentEnabled &&
+          widget.midiPlayer != null &&
+          widget.sfId != null) {
         widget.midiPlayer!
             .playNote(key: note, velocity: velocity, sfId: widget.sfId!);
       }
@@ -96,14 +96,14 @@ class GuitarStringsState extends State<GuitarStrings> {
 
   // Stop note for a string
   void stopStringNote(int stringNumber) {
-    if (widget.currentChord != null &&
-        widget.midiPlayer != null &&
-        widget.sfId != null) {
+    if (widget.currentChord != null) {
       final note = _playingNotes[stringNumber] ??
           _transposedNote(widget.currentChord!.notes[stringNumber]);
 
       // Only stop sound if instrument is enabled
-      if (widget.instrumentEnabled) {
+      if (widget.instrumentEnabled &&
+          widget.midiPlayer != null &&
+          widget.sfId != null) {
         widget.midiPlayer!.stopNote(key: note, sfId: widget.sfId!);
       }
 
