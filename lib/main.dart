@@ -13,6 +13,7 @@ import 'package:flutter_application_1/widgets/styled_text.dart';
 import 'package:flutter_midi_command/flutter_midi_command.dart';
 import 'package:flutter_midi_pro/flutter_midi_pro.dart';
 import 'package:flutter_application_1/special/enums.dart';
+import 'package:flutter_application_1/special/web_midi_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:audio_session/audio_session.dart';
@@ -139,14 +140,17 @@ void main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  final MidiPro? midiPlayer;
+
+  const MyApp({super.key, this.midiPlayer});
 
   @override
   _MyAppState createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
-  final MidiPro _midi = MidiPro();
+  late final MidiPro _midi =
+      widget.midiPlayer ?? (kIsWeb ? WebMidiPlayer() : MidiPro());
   final MidiCommand _midi_cmd = MidiCommand();
   int? sfID;
   final GlobalKey<GuitarStringsState> _guitarStringsKey =
@@ -179,6 +183,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   bool _sfLoading = true;
   bool _midiConnecting = false;
   bool _prefLoading = true;
+  String? _webAudioError;
 
   List<MidiDevice> selectedMidiDevices = [];
   MidiDevice? virtualOutputDevice;
@@ -200,6 +205,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       program: selectedInstrument.program,
     );
 
+    if (!mounted) return;
     setState(() {
       _sfLoading = false;
     });
@@ -335,6 +341,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _prefs = await SharedPreferences.getInstance();
     await _checkPrefs();
     if (kIsWeb) {
+      try {
+        await loadSoundFont();
+      } catch (error, stack) {
+        FlutterError.reportError(FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'web audio',
+        ));
+        _webAudioError = 'Could not load audio: $error';
+      }
       if (!mounted) return;
       setState(() {
         _sfLoading = false;
@@ -686,6 +702,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (kIsWeb) _midi.dispose();
     // Disable wakelock when the app is closed
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       WakelockPlus.disable();
@@ -708,6 +725,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false, // Removes the debug banner
       home: Builder(
         builder: (context) {
+          if (_webAudioError != null) {
+            return Scaffold(
+              body: Center(child: Text(_webAudioError!)),
+            );
+          }
           if (_sfLoading || _prefLoading || _midiConnecting) {
             // Show a loading screen while waiting for async task to complete
             return const Scaffold(
@@ -910,7 +932,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final titleText = kIsWeb
-        ? 'Web preview (no audio or MIDI) - ${widget.chordState.songName}'
+        ? 'MIDI unavailable on web - ${widget.chordState.songName}'
         : widget.midiConfig.selectedDevices.isEmpty
             ? 'Not connected - ${widget.chordState.songName}'
             : widget.midiConfig.selectedDevices.length == 1
@@ -931,7 +953,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 MaterialPageRoute(
                     builder: (context) => SettingsPage(
                         prefs: widget.midiConfig.prefs,
-                        sfID: widget.midiConfig.sfID)),
+                        sfID: widget.midiConfig.sfID,
+                        midiPlayer: widget.midiConfig.midiPlayer)),
               ).then((_) {
                 widget.callbacks.onUpdate();
               });
@@ -1161,24 +1184,27 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   .primary
                                               : Colors.white,
                                         ),
-                                        child: ListTile(
-                                          dense: true,
-                                          minLeadingWidth: 12,
-                                          leading: SizedBox(
-                                            width: 12,
-                                            child: Center(
-                                              child: isSelected
-                                                  ? const ArrowIndicator()
-                                                  : const SizedBox.shrink(),
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          child: ListTile(
+                                            dense: true,
+                                            minLeadingWidth: 12,
+                                            leading: SizedBox(
+                                              width: 12,
+                                              child: Center(
+                                                child: isSelected
+                                                    ? const ArrowIndicator()
+                                                    : const SizedBox.shrink(),
+                                              ),
                                             ),
+                                            title: ListItemTitle(
+                                              index: index,
+                                              label: progName,
+                                              isSelected: isSelected,
+                                            ),
+                                            onTap: () => widget.callbacks
+                                                .onSelectProgression(progName),
                                           ),
-                                          title: ListItemTitle(
-                                            index: index,
-                                            label: progName,
-                                            isSelected: isSelected,
-                                          ),
-                                          onTap: () => widget.callbacks
-                                              .onSelectProgression(progName),
                                         ),
                                       );
                                     },
@@ -1250,25 +1276,28 @@ class _HomeScreenState extends State<HomeScreen> {
                                                 )
                                               : null,
                                         ),
-                                        child: ListTile(
-                                          // Keep horizontal alignment by reserving space for the indicator
-                                          minLeadingWidth: 12,
-                                          leading: SizedBox(
-                                            width: 12,
-                                            child: Center(
-                                              child: isSelected
-                                                  ? const ArrowIndicator()
-                                                  : const SizedBox.shrink(),
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          child: ListTile(
+                                            // Keep horizontal alignment by reserving space for the indicator
+                                            minLeadingWidth: 12,
+                                            leading: SizedBox(
+                                              width: 12,
+                                              child: Center(
+                                                child: isSelected
+                                                    ? const ArrowIndicator()
+                                                    : const SizedBox.shrink(),
+                                              ),
                                             ),
+                                            title: ListItemTitle(
+                                              index: index,
+                                              label: chordLabel,
+                                              isSelected: isSelected,
+                                              fontSize: 18,
+                                            ),
+                                            onTap: () =>
+                                                widget.callbacks.onSelect(index),
                                           ),
-                                          title: ListItemTitle(
-                                            index: index,
-                                            label: chordLabel,
-                                            isSelected: isSelected,
-                                            fontSize: 18,
-                                          ),
-                                          onTap: () =>
-                                              widget.callbacks.onSelect(index),
                                         ),
                                       );
                                     },

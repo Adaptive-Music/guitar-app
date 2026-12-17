@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_application_1/page/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_midi_pro/flutter_midi_pro.dart';
 
 void main() {
   testWidgets('imports and persists a single read-only progression',
@@ -45,7 +46,8 @@ void main() {
           onPressed: () => Navigator.push(
             context,
             MaterialPageRoute(
-                builder: (_) => SettingsPage(prefs: prefs, sfID: 0)),
+                builder: (_) =>
+                    SettingsPage(prefs: prefs, sfID: 0, midiPlayer: MidiPro())),
           ),
           child: const Text('Open settings'),
         ),

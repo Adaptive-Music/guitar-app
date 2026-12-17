@@ -13,8 +13,14 @@ import 'dart:convert';
 class SettingsPage extends StatefulWidget {
   final int? sfID;
   final SharedPreferences? prefs;
+  final MidiPro midiPlayer;
 
-  const SettingsPage({super.key, required this.prefs, required this.sfID});
+  const SettingsPage({
+    super.key,
+    required this.prefs,
+    required this.sfID,
+    required this.midiPlayer,
+  });
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -262,7 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
       final sfID = widget.sfID;
       if (sfID != null) {
-        await MidiPro().selectInstrument(
+        await widget.midiPlayer.selectInstrument(
             sfId: sfID,
             bank: selectedInstrument.bank,
             program: selectedInstrument.program);
@@ -1075,30 +1081,33 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
-      child: ListTile(
-        minLeadingWidth: 12,
-        leading: SizedBox(
-          width: 12,
-          child: Center(
-            child:
-                isSelected ? const ArrowIndicator() : const SizedBox.shrink(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          minLeadingWidth: 12,
+          leading: SizedBox(
+            width: 12,
+            child: Center(
+              child:
+                  isSelected ? const ArrowIndicator() : const SizedBox.shrink(),
+            ),
           ),
+          title: ListItemTitle(
+            index: index,
+            label: chordLabel,
+            isSelected: isSelected,
+            fontSize: 18,
+          ),
+          trailing: isTextSong ? null : ReorderableDragStartListener(
+            index: index,
+            child: Icon(Icons.drag_handle),
+          ),
+          onTap: () {
+            setState(() {
+              selectedChordIndex = index;
+            });
+          },
         ),
-        title: ListItemTitle(
-          index: index,
-          label: chordLabel,
-          isSelected: isSelected,
-          fontSize: 18,
-        ),
-        trailing: isTextSong ? null : ReorderableDragStartListener(
-          index: index,
-          child: Icon(Icons.drag_handle),
-        ),
-        onTap: () {
-          setState(() {
-            selectedChordIndex = index;
-          });
-        },
       ),
     );
   }
@@ -1120,28 +1129,31 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
-      child: ListTile(
-        dense: true,
-        minLeadingWidth: 12,
-        leading: SizedBox(
-          width: 12,
-          child: Center(
-            child:
-                isSelected ? const ArrowIndicator() : const SizedBox.shrink(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          dense: true,
+          minLeadingWidth: 12,
+          leading: SizedBox(
+            width: 12,
+            child: Center(
+              child:
+                  isSelected ? const ArrowIndicator() : const SizedBox.shrink(),
+            ),
           ),
+          title: ListItemTitle(
+            index: index,
+            label: progressionName,
+            isSelected: isSelected,
+          ),
+          trailing: isTextSong ? null : ReorderableDragStartListener(
+            index: index,
+            child: Icon(Icons.drag_handle, size: 20),
+          ),
+          onTap: () {
+            loadProgression(progressionName);
+          },
         ),
-        title: ListItemTitle(
-          index: index,
-          label: progressionName,
-          isSelected: isSelected,
-        ),
-        trailing: isTextSong ? null : ReorderableDragStartListener(
-          index: index,
-          child: Icon(Icons.drag_handle, size: 20),
-        ),
-        onTap: () {
-          loadProgression(progressionName);
-        },
       ),
     );
   }
@@ -2303,7 +2315,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             SizedBox(width: 8),
                             Switch(
                               value: instrumentEnabled,
-                              onChanged: kIsWeb ? null : (value) {
+                              onChanged: (value) {
                                 setState(() {
                                   instrumentEnabled = value;
                                 });
@@ -2330,7 +2342,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     style: TextStyle(fontSize: 14)),
                               ))
                           .toList(),
-                      onChanged: kIsWeb ? null : (newValue) {
+                      onChanged: (newValue) {
                         setState(() {
                           selectedInstrument = newValue!;
                         });

@@ -6,8 +6,11 @@ It allows the user to choose the chord they want to play using the app, rather t
 
 The user can then pluck or strum the open strings to play the notes of the selected chord.
 
-The web version is an interface preview: songs, chords, and settings can be
-used, but audio playback and MIDI input/output are not currently supported.
+On the web, audio plays after a click, tap, or key press. MIDI input and output
+are not currently supported.
+
+The project requires Flutter 3.50 or newer. Android builds require Android 7.0
+(API 24) or newer.
 
 The device's touchscreen, or an accessibility switch such as AbleNet Blue2, can be used to control chord selection.
 
