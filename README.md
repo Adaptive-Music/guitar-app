@@ -44,8 +44,10 @@ Songs can be created, duplicated, renamed and deleted with the buttons in the to
 Use the paste button beside New Song to import text with section headings such as
 `[Verse]`, followed by chord lines above lyrics. Text before the first section is
 ignored. All chord occurrences are stored in one progression; slash-chord bass
-notes are ignored for playback. The app accepts its supported chord types
-(including `m`, `7`, `maj7`, `m7`, `sus2`, `sus4`, `6`, `add9`, and `dim`).
+notes are ignored for playback. Footnote asterisks are ignored, and
+parenthesized chords are included in the progression. The app accepts its
+supported chord types (including `m`, `7`, `maj7`, `m7`, `sus2`, `sus4`, `6`,
+`add9`, and `dim`).
 Unsupported chord symbols must be changed before importing. Imported chords and
 progressions cannot be edited, but the song can still be transposed. As with
 other songs, transposition affects the sound, not the displayed chord names.

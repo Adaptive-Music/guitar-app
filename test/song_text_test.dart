@@ -111,6 +111,36 @@ And I think to myself     what a wonderful world''');
     expect(song.lineForChord(3).lyrics, 'Words');
   });
 
+  test('imports footnote markers and parenthesized chords', () {
+    final song = SongText.parse('''[Verse]
+G A Bm G * D A D
+First line
+G* A (Bm) ( D )
+Second line''');
+
+    expect(song.chords.map((chord) => chord.key), [
+      KeyCenter.gNat,
+      KeyCenter.aNat,
+      KeyCenter.bNat,
+      KeyCenter.gNat,
+      KeyCenter.dNat,
+      KeyCenter.aNat,
+      KeyCenter.dNat,
+      KeyCenter.gNat,
+      KeyCenter.aNat,
+      KeyCenter.bNat,
+      KeyCenter.dNat,
+    ]);
+    expect(song.lineForChord(0).lyrics, 'First line');
+    final secondLine = song.lineForChord(7);
+    expect(secondLine.lyrics, 'Second line');
+    expect(
+      secondLine.chords.map(
+          (chord) => secondLine.chordText.substring(chord.start, chord.end)),
+      ['G', 'A', 'Bm', 'D'],
+    );
+  });
+
   testWidgets('shows section, lyrics and highlights the selected occurrence',
       (tester) async {
     final song = SongText.parse(source);

@@ -78,7 +78,7 @@ class SongText {
       }
       final matches = RegExp(r'\S+')
           .allMatches(line)
-          .where((match) => !RegExp(r'^\|+$').hasMatch(match.group(0)!))
+          .where((match) => !RegExp(r'^[|()*]+$').hasMatch(match.group(0)!))
           .toList();
       final parsed = matches
           .map((match) => _parseChord(match.group(0)!, match.start, match.end))
@@ -116,11 +116,13 @@ SongTextChord? _parseChord(String token, int start, int end) {
   var chordToken = token;
   var chordStart = start;
   var chordEnd = end;
-  while (chordToken.startsWith('|')) {
+  while (chordToken.startsWith('|') || chordToken.startsWith('(')) {
     chordToken = chordToken.substring(1);
     chordStart++;
   }
-  while (chordToken.endsWith('|')) {
+  while (chordToken.endsWith('|') ||
+      chordToken.endsWith(')') ||
+      chordToken.endsWith('*')) {
     chordToken = chordToken.substring(0, chordToken.length - 1);
     chordEnd--;
   }
