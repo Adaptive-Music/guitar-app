@@ -6,8 +6,15 @@ It allows the user to choose the chord they want to play using the app, rather t
 
 The user can then pluck or strum the open strings to play the notes of the selected chord.
 
-On the web, audio plays after a click, tap, or key press. MIDI input and output
-are not currently supported.
+On the web, audio plays after a click, tap, or key press. To use MIDI input,
+open Settings, select Connection, allow MIDI and SysEx access, and connect a
+device. Use a Web MIDI-compatible browser such as Chrome or Edge over HTTPS or
+localhost. Saved devices reconnect after MIDI access is granted. Bluetooth MIDI
+is available only if the browser and operating system expose the device as MIDI.
+The app does not send MIDI output on the web.
+
+On native platforms, use Connection and Scan Bluetooth to discover BLE MIDI
+devices, then Refresh to update the list. Allow Bluetooth access when prompted.
 
 The project requires Flutter 3.50 or newer. Android builds require Android 7.0
 (API 24) or newer.

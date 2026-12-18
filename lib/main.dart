@@ -11,6 +11,7 @@ import 'package:flutter_application_1/widgets/chord.dart';
 import 'package:flutter_application_1/widgets/guitar_strings.dart';
 import 'package:flutter_application_1/widgets/styled_text.dart';
 import 'package:flutter_midi_command/flutter_midi_command.dart';
+import 'package:flutter_midi_command_ble/flutter_midi_command_ble.dart';
 import 'package:flutter_midi_pro/flutter_midi_pro.dart';
 import 'package:flutter_application_1/special/enums.dart';
 import 'package:flutter_application_1/special/web_midi_player.dart';
@@ -69,6 +70,7 @@ class MidiConfig {
   final MidiCommand midiCommand;
   final bool instrumentEnabled;
   final MidiDevice? virtualOutputDevice;
+  final Future<void> Function() onMidiAccessGranted;
 
   const MidiConfig({
     required this.prefs,
@@ -81,6 +83,7 @@ class MidiConfig {
     required this.midiCommand,
     required this.instrumentEnabled,
     required this.virtualOutputDevice,
+    required this.onMidiAccessGranted,
   });
 }
 
@@ -182,8 +185,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   bool _sfLoading = true;
   bool _midiConnecting = false;
+  bool _midiRefreshPending = false;
+  bool _webMidiEnabled = false;
   bool _prefLoading = true;
   String? _webAudioError;
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<MidiPacket>? _midiPacketSubscription;
+  StreamSubscription<MidiSetupChange>? _midiSetupSubscription;
 
   List<MidiDevice> selectedMidiDevices = [];
   MidiDevice? virtualOutputDevice;
@@ -212,85 +220,68 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   Future<void> connectMidiDevice() async {
-    if (kIsWeb) return;
-    if (_midiConnecting) return;
-    setState(() {
-      _midiConnecting = true;
-    });
-    selectedMidiDeviceNames = _prefs?.getStringList('selectedMidiDevices') ?? [];
-    print('Attempting to connect to saved devices: $selectedMidiDeviceNames');
-    
-    final newMidiDevices = await _midi_cmd.devices;
-    print('Found MIDI devices:');
-    for (var device in newMidiDevices ?? []) {
-      print(' - ${device.name} (connected: ${device.connected})');
+    if (!mounted || (kIsWeb && !_webMidiEnabled)) return;
+    if (_midiConnecting) {
+      _midiRefreshPending = true;
+      return;
     }
-    
-    // Remove devices that are no longer available
-    selectedMidiDevices.removeWhere((device) => 
-      newMidiDevices == null || !newMidiDevices.any((d) => d.id == device.id));
-    
-    // Connect to all saved devices
-    for (var deviceName in selectedMidiDeviceNames) {
-      // Check if already connected
-      if (selectedMidiDevices.any((d) => d.name == deviceName && d.connected)) {
-        print('Device $deviceName is already connected.');
-        continue;
-      }
-      
-      // Find and connect to the device
-      MidiDevice? device;
-      try {
-        device = newMidiDevices?.firstWhere((d) => d.name == deviceName);
-      } catch (e) {
-        device = null;
-      }
-      
-      if (device != null) {
-        print('Connecting to device: ${device.name}');
-        if (!device.connected) {
-          await _midi_cmd.connectToDevice(device);
-          print('Connected to ${device.name}.');
+    _midiConnecting = true;
+    try {
+      do {
+        _midiRefreshPending = false;
+        selectedMidiDeviceNames =
+            _prefs?.getStringList('selectedMidiDevices') ?? [];
+        final devices = await _midi_cmd.devices ?? [];
+        final connected = <MidiDevice>[];
+        for (final device in devices) {
+          if (!selectedMidiDeviceNames.contains(device.name)) continue;
+          if (!device.connected) await _midi_cmd.connectToDevice(device);
+          connected.add(device);
         }
-        
-        // Add to list if not already there
-        final connectedDevice = device;
-        if (!selectedMidiDevices.any((d) => d.id == connectedDevice.id)) {
-          setState(() {
-            selectedMidiDevices.add(connectedDevice);
-          });
-        }
-      } else {
-        print('Device $deviceName not found.');
-      }
-    }
-    
-    if (selectedMidiDevices.isEmpty) {
-      print('No MIDI devices connected.');
-    } else {
-      print('Connected to ${selectedMidiDevices.length} device(s).');
-    }
-    
-    setState(() {
+        if (!mounted) return;
+        setState(() => selectedMidiDevices = connected);
+      } while (_midiRefreshPending && mounted);
+    } catch (error, stack) {
+      debugPrint('MIDI connection failed: $error\n$stack');
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('MIDI connection failed: $error')),
+      );
+    } finally {
       _midiConnecting = false;
+    }
+  }
+
+  void _listenForMidiSetupChanges() {
+    _midiSetupSubscription ??= _midi_cmd.onMidiSetupChanged?.listen((_) {
+      unawaited(connectMidiDevice());
+    }, onError: (Object error, StackTrace stack) {
+      debugPrint('MIDI setup monitoring failed: $error\n$stack');
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('MIDI setup monitoring failed: $error')),
+      );
     });
   }
 
-  void initMidiListening() async {
-    // Connect to a device first
-    // Example: connectToDevice(device) where 'device' is from midiCommand.devices
+  Future<void> _enableWebMidi() async {
+    if (mounted && kIsWeb && !_webMidiEnabled) {
+      _webMidiEnabled = true;
+      _listenForMidiSetupChanges();
+      await connectMidiDevice();
+    }
+  }
 
-    // Listen for incoming MIDI data
-    _midi_cmd.onMidiDataReceived?.listen((MidiPacket packet) {
+  void initMidiListening() {
+    _midiPacketSubscription =
+        _midi_cmd.onMidiPacketReceived?.listen((MidiPacket packet) {
       // packet.data is a Uint8List containing raw MIDI bytes
       Uint8List data = packet.data;
       print('MIDI Data Received: $data');
 
       // Example: interpret a Note On (0x90) message
-      if (data.isNotEmpty) {
+      if (data.length >= 3) {
         int status = data[0];
-        int note = data.length > 1 ? data[1] : 0;
-        int velocity = data.length > 2 ? data[2] : 0;
+        int note = data[1];
+        int velocity = data[2];
 
         print(
             "Received MIDI message: status=$status, note=$note, velocity=$velocity");
@@ -316,6 +307,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           _guitarStringsKey.currentState?.stopStringNote(stringNumber);
         }
       }
+    }, onError: (Object error, StackTrace stack) {
+      debugPrint('MIDI input failed: $error\n$stack');
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('MIDI input failed: $error')),
+      );
     });
   }
 
@@ -340,6 +336,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Future<void> _initPrefs() async {
     _prefs = await SharedPreferences.getInstance();
     await _checkPrefs();
+    if (!mounted) return;
+    if (!kIsWeb) {
+      _midi_cmd.configureBleTransport(UniversalBleMidiTransport());
+    }
+    initMidiListening();
     if (kIsWeb) {
       try {
         await loadSoundFont();
@@ -359,34 +360,33 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       return;
     }
     await loadSoundFont(); // Move soundfont loading here
-    initMidiListening(); // Set up MIDI listener once
-
-    // Create virtual MIDI device and connect to it
-    const inputName = '$appName Input';
-    const outputName = '$appName Output';
-    _midi_cmd.addVirtualDevice(name: inputName);
-    _midi_cmd.addVirtualDevice(name: outputName);
-    final devices = await _midi_cmd.devices;
-    if (devices != null) {
-      for (MidiDevice device in devices) {
-        if ((device.name == inputName || device.name == outputName) && !device.connected) {
-          await _midi_cmd.connectToDevice(device);
-          print('Connected to virtual device: ${device.name}');
-          // Store the output device reference
-          if (device.name == outputName) {
-            virtualOutputDevice = device;
-            print('Stored virtual output device for MIDI sending');
+    if (!mounted) return;
+    if (Platform.isIOS || Platform.isMacOS) {
+      try {
+        const inputName = '$appName Input';
+        const outputName = '$appName Output';
+        await _midi_cmd.addVirtualDevice(name: inputName);
+        await _midi_cmd.addVirtualDevice(name: outputName);
+        final devices = await _midi_cmd.devices;
+        if (devices != null) {
+          for (final device in devices) {
+            if (device.name == inputName || device.name == outputName) {
+              if (!device.connected) await _midi_cmd.connectToDevice(device);
+              if (device.name == outputName) virtualOutputDevice = device;
+            }
           }
         }
+      } catch (error, stack) {
+        debugPrint('Virtual MIDI setup failed: $error\n$stack');
+        _messengerKey.currentState?.showSnackBar(
+          SnackBar(content: Text('Virtual MIDI setup failed: $error')),
+        );
       }
     }
 
     await connectMidiDevice();
-    _midi_cmd.onMidiSetupChanged?.listen((data) async {
-      // Handle MIDI setup changes
-      await connectMidiDevice();
-    });
-    // selectMidiDevice();
+    _listenForMidiSetupChanges();
+    if (!mounted) return;
     setState(() {
       _prefLoading = false;
       print('Pref loaded');
@@ -702,6 +702,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _midiPacketSubscription?.cancel();
+    _midiSetupSubscription?.cancel();
     if (kIsWeb) _midi.dispose();
     // Disable wakelock when the app is closed
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
@@ -722,6 +724,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'GuitarApp',
+      scaffoldMessengerKey: _messengerKey,
       debugShowCheckedModeBanner: false, // Removes the debug banner
       home: Builder(
         builder: (context) {
@@ -730,7 +733,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               body: Center(child: Text(_webAudioError!)),
             );
           }
-          if (_sfLoading || _prefLoading || _midiConnecting) {
+          if (_sfLoading || _prefLoading) {
             // Show a loading screen while waiting for async task to complete
             return const Scaffold(
               body: Center(child: Text('Loading...')),
@@ -821,6 +824,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               midiCommand: _midi_cmd,
               instrumentEnabled: instrumentEnabled,
               virtualOutputDevice: virtualOutputDevice,
+              onMidiAccessGranted: _enableWebMidi,
             ),
             keyboardControls: KeyboardControls(
               nextChordKey: nextChordKey,
@@ -931,13 +935,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final titleText = kIsWeb
-        ? 'MIDI unavailable on web - ${widget.chordState.songName}'
-        : widget.midiConfig.selectedDevices.isEmpty
-            ? 'Not connected - ${widget.chordState.songName}'
-            : widget.midiConfig.selectedDevices.length == 1
-                ? widget.chordState.songName
-                : '${widget.midiConfig.selectedDevices.length} devices - ${widget.chordState.songName}';
+    final titleText = widget.midiConfig.selectedDevices.isEmpty
+        ? 'Not connected - ${widget.chordState.songName}'
+        : widget.midiConfig.selectedDevices.length == 1
+            ? widget.chordState.songName
+            : '${widget.midiConfig.selectedDevices.length} devices - ${widget.chordState.songName}';
 
     return Scaffold(
       appBar: AppBar(
@@ -954,7 +956,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     builder: (context) => SettingsPage(
                         prefs: widget.midiConfig.prefs,
                         sfID: widget.midiConfig.sfID,
-                        midiPlayer: widget.midiConfig.midiPlayer)),
+                        midiPlayer: widget.midiConfig.midiPlayer,
+                        onMidiAccessGranted:
+                            widget.midiConfig.onMidiAccessGranted)),
               ).then((_) {
                 widget.callbacks.onUpdate();
               });

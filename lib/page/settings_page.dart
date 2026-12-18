@@ -14,12 +14,14 @@ class SettingsPage extends StatefulWidget {
   final int? sfID;
   final SharedPreferences? prefs;
   final MidiPro midiPlayer;
+  final Future<void> Function()? onMidiAccessGranted;
 
   const SettingsPage({
     super.key,
     required this.prefs,
     required this.sfID,
     required this.midiPlayer,
+    this.onMidiAccessGranted,
   });
 
   @override
@@ -1485,8 +1487,36 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _showConnectionPopup() async {
-    // Fetch devices immediately
-    final devices = await _midiCommand.devices ?? [];
+    late final List<MidiDevice> devices;
+    try {
+      devices = await _midiCommand.devices ?? [];
+      await widget.onMidiAccessGranted?.call();
+      final refreshed = await _midiCommand.devices ?? [];
+      devices
+        ..clear()
+        ..addAll(refreshed);
+    } catch (error) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('MIDI access failed'),
+          content: Text(
+            'Could not access MIDI devices: $error\n\n'
+            'On web, use Chrome or Edge over HTTPS or localhost and allow '
+            'MIDI and system-exclusive (SysEx) access.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     // remove virtual devices from the list
     devices.removeWhere((device) => device.name.contains(appName));
 
@@ -1498,7 +1528,9 @@ class _SettingsPageState extends State<SettingsPage> {
         .where((name) => !availableDeviceNames.contains(name))
         .toList();
 
-    showDialog(
+    var scanning = false;
+    var scanStarting = false;
+    await showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
@@ -1606,6 +1638,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                               final newDevices =
                                                   await _midiCommand.devices ??
                                                       [];
+                                              if (!context.mounted) return;
                                               setDialogState(() {
                                                 devices.clear();
                                                 devices.addAll(newDevices);
@@ -1668,6 +1701,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                               final newDevices =
                                                   await _midiCommand.devices ??
                                                       [];
+                                              if (!context.mounted) return;
                                               setDialogState(() {
                                                 devices.clear();
                                                 devices.addAll(newDevices);
@@ -1794,34 +1828,91 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                   ),
                   SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      // Scan for devices and update the dialog
-                      final newDevices = await _midiCommand.devices ?? [];
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () async {
+                          try {
+                            final newDevices = await _midiCommand.devices ?? [];
+                            final newSavedDeviceNames = widget.prefs
+                                    ?.getStringList('selectedMidiDevices') ??
+                                [];
+                            final newAvailableDeviceNames =
+                                newDevices.map((d) => d.name).toSet();
+                            final newUnavailableDeviceNames = newSavedDeviceNames
+                                .where((name) =>
+                                    !newAvailableDeviceNames.contains(name))
+                                .toList();
 
-                      // Recalculate unavailable devices
-                      final newSavedDeviceNames =
-                          widget.prefs?.getStringList('selectedMidiDevices') ??
-                              [];
-                      final newAvailableDeviceNames =
-                          newDevices.map((d) => d.name).toSet();
-                      final newUnavailableDeviceNames = newSavedDeviceNames
-                          .where(
-                              (name) => !newAvailableDeviceNames.contains(name))
-                          .toList();
-
-                      setDialogState(() {
-                        devices.clear();
-                        devices.addAll(newDevices);
-                        devices.removeWhere(
-                            (device) => device.name.contains(appName));
-                        unavailableDeviceNames.clear();
-                        unavailableDeviceNames
-                            .addAll(newUnavailableDeviceNames);
-                      });
-                    },
-                    icon: Icon(Icons.refresh),
-                    label: Text('Refresh'),
+                            if (!context.mounted) return;
+                            setDialogState(() {
+                              devices.clear();
+                              devices.addAll(newDevices);
+                              devices.removeWhere(
+                                  (device) => device.name.contains(appName));
+                              unavailableDeviceNames.clear();
+                              unavailableDeviceNames
+                                  .addAll(newUnavailableDeviceNames);
+                            });
+                          } catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text('MIDI refresh failed: $error')),
+                              );
+                            }
+                          }
+                        },
+                        icon: Icon(Icons.refresh),
+                        label: Text('Refresh'),
+                      ),
+                      if (!kIsWeb)
+                        TextButton(
+                          onPressed: scanning || scanStarting ? null : () async {
+                            setDialogState(() => scanStarting = true);
+                            try {
+                              await _midiCommand.startBluetooth();
+                              await _midiCommand
+                                  .waitUntilBluetoothIsInitialized()
+                                  .timeout(const Duration(seconds: 10));
+                              if (_midiCommand.bluetoothState !=
+                                  BluetoothState.poweredOn) {
+                                throw StateError(
+                                  'Bluetooth is ${_midiCommand.bluetoothState.name}',
+                                );
+                              }
+                              await _midiCommand.startScanningForBluetoothDevices();
+                              if (!context.mounted) {
+                                _midiCommand.stopScanningForBluetoothDevices();
+                                return;
+                              }
+                              setDialogState(() => scanning = true);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Scanning for Bluetooth MIDI devices. '
+                                      'Press Refresh to update the list.'),
+                                ),
+                              );
+                            } catch (error) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text('Bluetooth scan failed: $error')),
+                                );
+                              } else {
+                                debugPrint('Bluetooth scan failed: $error');
+                              }
+                            } finally {
+                              if (context.mounted) {
+                                setDialogState(() => scanStarting = false);
+                              }
+                            }
+                          },
+                          child: const Text('Scan Bluetooth'),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -1837,6 +1928,7 @@ class _SettingsPageState extends State<SettingsPage> {
         },
       ),
     );
+    if (scanning) _midiCommand.stopScanningForBluetoothDevices();
   }
 
   @override
@@ -1851,8 +1943,8 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.only(right: 4.0),
             child: IconButton(
               icon: Icon(Icons.cable),
-              onPressed: kIsWeb ? null : _showConnectionPopup,
-              tooltip: kIsWeb ? 'MIDI unavailable on web' : 'Connection',
+              onPressed: _showConnectionPopup,
+              tooltip: 'Connection',
             ),
           ),
           Padding(
