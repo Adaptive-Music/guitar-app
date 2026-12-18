@@ -1,5 +1,7 @@
 import 'package:flutter_application_1/special/enums.dart';
 
+const songTextFontFamily = 'RobotoMono';
+
 class SongTextChord {
   final KeyCenter key;
   final ChordType type;

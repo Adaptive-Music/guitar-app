@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_application_1/song_text.dart';
 import 'package:flutter_application_1/special/enums.dart';
@@ -149,6 +151,9 @@ Second line''');
     ));
     expect(find.text('Verse 1'), findsWidgets);
     expect(find.text('First lyric line\nSecond lyric line\n'), findsWidgets);
+    final lyrics = tester.widget<Text>(
+        find.text('First lyric line\nSecond lyric line\n').first);
+    expect(lyrics.style!.fontFamily, songTextFontFamily);
     final text = tester.widget<Text>(find
         .byWidgetPredicate(
           (widget) => widget is Text && widget.textSpan != null,
@@ -192,4 +197,37 @@ Second line''');
     await tester.pump();
     expect(scroll.controller!.offset, 0);
   });
+
+  testWidgets('bundled font keeps lyrics and bold chords in equal columns',
+      (tester) async {
+    await tester.runAsync(() async {
+      final loader = FontLoader(songTextFontFamily)
+        ..addFont(rootBundle.load('assets/fonts/RobotoMono-Regular.ttf'))
+        ..addFont(rootBundle.load('assets/fonts/RobotoMono-Bold.ttf'));
+      await loader.load();
+    });
+
+    double width(String text, FontWeight weight) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            fontFamily: songTextFontFamily,
+            fontSize: 24,
+            fontWeight: weight,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final result = painter.width;
+      painter.dispose();
+      return result;
+    }
+
+    final column = width('i', FontWeight.normal);
+    expect(column, closeTo(14.4, 0.1));
+    expect(width('W', FontWeight.normal), closeTo(column, 0.01));
+    expect(width(' ', FontWeight.normal), closeTo(column, 0.01));
+    expect(width('G', FontWeight.bold), closeTo(column, 0.01));
+  }, skip: kIsWeb);
 }

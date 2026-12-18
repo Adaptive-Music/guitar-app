@@ -18,8 +18,7 @@ class SongTextDisplay extends StatefulWidget {
 class _SongTextDisplayState extends State<SongTextDisplay> {
   final ScrollController _horizontalController = ScrollController();
   static const textStyle = TextStyle(
-    fontFamily: 'Courier New',
-    fontFamilyFallback: ['Courier', 'monospace'],
+    fontFamily: songTextFontFamily,
     fontSize: 24,
   );
 

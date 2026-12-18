@@ -822,7 +822,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: (value) => songText = value,
                     minLines: 5,
                     maxLines: 10,
-                    style: const TextStyle(fontFamily: 'monospace'),
+                    style: const TextStyle(fontFamily: songTextFontFamily),
                     decoration: const InputDecoration(
                       labelText: 'Paste chords and lyrics',
                       hintText: '[Verse]\nC       G\nLyrics here',
